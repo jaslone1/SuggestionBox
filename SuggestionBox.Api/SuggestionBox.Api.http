@@ -1,0 +1,6 @@
+@SuggestionBox.Api_HostAddress = http://localhost:5117
+
+GET {{SuggestionBox.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
