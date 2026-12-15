@@ -62,7 +62,7 @@ if (app.Environment.IsDevelopment())
 //app.UseHttpsRedirection();
 
 // Enable CORS before Authorization and MapControllers
-app.UseCors("AllowFrontend);
+app.UseCors("AllowFrontend");
 
 app.UseAuthorization();
 app.MapControllers();
