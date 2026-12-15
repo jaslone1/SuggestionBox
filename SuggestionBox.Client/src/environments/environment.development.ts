@@ -1,3 +1,4 @@
-export const environment = {};
-
-apiUrl: 'http://localhost:5117/api/suggestions'
+export const environment = {
+  production: false,
+  apiUrl: 'http://localhost:5117/api/suggestions'
+};
