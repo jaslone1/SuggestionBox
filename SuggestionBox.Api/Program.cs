@@ -23,12 +23,13 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 // Configure CORS for Angular 21 frontend (local + Render)
-var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
-                     ?? new[] { "http://localhost:4200" };
+var allowedOrigins = builder.Configuration
+    .GetSection("AllowedOrigins")
+    .Get<string[]>() ?? ["http://localhost:4200"];
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAngularClient", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
@@ -53,7 +54,7 @@ if (app.Environment.IsDevelopment())
 //app.UseHttpsRedirection();
 
 // Enable CORS before Authorization and MapControllers
-app.UseCors("AllowAngularClient");
+app.UseCors("AllowFrontend);
 
 app.UseAuthorization();
 app.MapControllers();
