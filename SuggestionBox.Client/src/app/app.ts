@@ -2,7 +2,7 @@ import { Component, ElementRef, ViewChild, AfterViewInit, NgZone, inject, signal
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { GoogleMap, MapMarker } from '@angular/google-maps';
-import { environment } from ../environments/environment;
+import { environment } from '../environments/environment';
 
 interface SelectedPlace {
   placeId: string;
