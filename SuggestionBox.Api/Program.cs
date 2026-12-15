@@ -59,12 +59,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-//app.UseHttpsRedirection();
 
 // Enable CORS before Authorization and MapControllers
+app.UseRouting();
 app.UseCors("AllowFrontend");
-
 app.UseAuthorization();
 app.MapControllers();
-
 app.Run();

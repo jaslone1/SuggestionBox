@@ -109,3 +109,4 @@
 /home/jaredslone/RiderProjects/SuggestionBox/SuggestionBox.Api/obj/Debug/net8.0/SuggestionBox.Api.pdb
 /home/jaredslone/RiderProjects/SuggestionBox/SuggestionBox.Api/obj/Debug/net8.0/SuggestionBox.Api.genruntimeconfig.cache
 /home/jaredslone/RiderProjects/SuggestionBox/SuggestionBox.Api/obj/Debug/net8.0/ref/SuggestionBox.Api.dll
+/home/jaredslone/RiderProjects/SuggestionBox/SuggestionBox.Api/obj/Debug/net8.0/SuggestionBox.Api.sourcelink.json

@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SuggestionBox.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+19850ee3bb30d1287a836773073da87d138e86a2")]
 [assembly: System.Reflection.AssemblyProductAttribute("SuggestionBox.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SuggestionBox.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
