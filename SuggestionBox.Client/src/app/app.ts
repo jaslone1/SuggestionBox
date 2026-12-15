@@ -23,18 +23,15 @@ interface SuggestionItem {
     <div style="max-width: 800px; margin: 2rem auto; font-family: sans-serif;">
       <h1>Restaurant Suggestion Box</h1>
 
-      <input
-        #searchInput
-        type="text"
-        placeholder="Search for a restaurant..."
-        style="width: 100%; padding: 0.75rem; font-size: 1rem; margin-bottom: 1rem; box-sizing: border-box;"
-      />
+      <div #autocompleteContainer style="width: 100%; margin-bottom: 1rem;"></div>
 
-      <google-map height="350px" width="100%" [center]="center()" [zoom]="14">
-        @if (selectedPlace(); as place) {
-          <map-marker [position]="center()" [title]="place.name"></map-marker>
-        }
-      </google-map>
+      @if (isMapReady()) {
+        <google-map height="350px" width="100%" [center]="center()" [zoom]="14">
+          @if (selectedPlace(); as place) {
+            <map-marker [position]="center()" [title]="place.name"></map-marker>
+          }
+        </google-map>
+      }
 
       @if (selectedPlace(); as place) {
         <div style="margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px;">
@@ -67,41 +64,66 @@ interface SuggestionItem {
   `
 })
 export class App implements AfterViewInit {
-  @ViewChild('searchInput') searchInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('autocompleteContainer') autocompleteContainer!: ElementRef<HTMLDivElement>;
 
   private http = inject(HttpClient);
   private ngZone = inject(NgZone);
   private apiUrl = environment.apiUrl;
 
+  isMapReady = signal(false);
   center = signal<google.maps.LatLngLiteral>({ lat: 30.2672, lng: -97.7431 });
   selectedPlace = signal<SelectedPlace | null>(null);
   suggestions = signal<SuggestionItem[]>([]);
   suggestionText = '';
 
   ngAfterViewInit(): void {
-    const autocomplete = new google.maps.places.Autocomplete(this.searchInput.nativeElement, {
-      types: ['restaurant']
-    });
+    this.initGoogleMapsWhenReady();
+  }
 
-    autocomplete.addListener('place_changed', () => {
-      this.ngZone.run(() => {
-        const place = autocomplete.getPlace();
-        if (!place.place_id || !place.geometry?.location) return;
+  private async initGoogleMapsWhenReady(attempts = 0): Promise<void> {
+    if (typeof google !== 'undefined' && google.maps?.importLibrary) {
+      this.isMapReady.set(true);
 
-        this.center.set({
-          lat: place.geometry.location.lat(),
-          lng: place.geometry.location.lng()
-        });
+      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places') as google.maps.PlacesLibrary;
 
-        this.selectedPlace.set({
-          placeId: place.place_id,
-          name: place.name ?? 'Unknown Restaurant',
-          address: place.formatted_address ?? ''
-        });
-
-        this.loadSuggestions(place.place_id);
+      const autocomplete = new PlaceAutocompleteElement({
+        includedPrimaryTypes: ['restaurant']
       });
-    });
+      autocomplete.style.width = '100%';
+
+      this.autocompleteContainer.nativeElement.innerHTML = '';
+      this.autocompleteContainer.nativeElement.appendChild(autocomplete);
+
+      autocomplete.addEventListener('gmp-select', async (event: any) => {
+        const place = event.placePrediction.toPlace();
+        await place.fetchFields({
+          fields: ['id', 'displayName', 'formattedAddress', 'location']
+        });
+
+        this.ngZone.run(() => {
+          if (!place.id || !place.location) return;
+
+          this.center.set({
+            lat: place.location.lat(),
+            lng: place.location.lng()
+          });
+
+          this.selectedPlace.set({
+            placeId: place.id,
+            name: place.displayName ?? 'Unknown Restaurant',
+            address: place.formattedAddress ?? ''
+          });
+
+          this.loadSuggestions(place.id);
+        });
+      });
+
+      return;
+    }
+
+    if (attempts < 50) {
+      setTimeout(() => this.initGoogleMapsWhenReady(attempts + 1), 100);
+    }
   }
 
   loadSuggestions(placeId: string): void {
