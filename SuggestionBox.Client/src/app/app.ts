@@ -1,150 +1,263 @@
-import { Component, ElementRef, ViewChild, AfterViewInit, NgZone, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
-import { GoogleMap, MapMarker } from '@angular/google-maps';
-import { environment } from '../environments/environment';
-
-interface SelectedPlace {
-  placeId: string;
-  name: string;
-  address: string;
-}
-
-interface SuggestionItem {
-  id: number;
-  content: string;
-  createdAt?: string;
-}
+import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion-box.store';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, GoogleMap, MapMarker],
+  standalone: true,
+  imports: [FormsModule],
   template: `
-    <div style="max-width: 800px; margin: 2rem auto; font-family: sans-serif;">
-      <h1>Restaurant Suggestion Box</h1>
+    <header class="top-bar">
+      <h1>Austin Suggestion Box</h1>
+      <nav class="mode-switcher" aria-label="App mode">
+        <button
+          type="button"
+          [class.active]="store.mode() === 'regular'"
+          (click)="store.setMode('regular')">
+          Regular Mode
+        </button>
+        <button
+          type="button"
+          [class.active]="store.mode() === 'admin'"
+          (click)="store.setMode('admin')">
+          Admin Mode
+        </button>
+        <button
+          type="button"
+          [class.active]="store.mode() === 'owner'"
+          (click)="store.setMode('owner')">
+          Owner Mode
+        </button>
+      </nav>
+    </header>
 
-      <div #autocompleteContainer style="width: 100%; margin-bottom: 1rem;"></div>
+    @if (store.errorMessage(); as err) {
+      <p class="error-banner">{{ err }}</p>
+    }
 
-      @if (isMapReady()) {
-        <google-map height="350px" width="100%" [center]="center()" [zoom]="14">
-          @if (selectedPlace(); as place) {
-            <map-marker [position]="center()" [title]="place.name"></map-marker>
-          }
-        </google-map>
-      }
+    <!-- REGULAR & ADMIN MODES: Map + Search + Selected Place + Austin Directory -->
+    @if (store.mode() === 'regular' || store.mode() === 'admin') {
+      <section class="search-and-map">
+        <!-- Mount your PlaceAutocompleteElement container here and call onPlaceSelected(...) -->
+        <div #autocompleteHost></div>
 
-      @if (selectedPlace(); as place) {
-        <div style="margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px;">
-          <h2>{{ place.name }}</h2>
-          <p>{{ place.address }}</p>
-
-          <textarea
-            [(ngModel)]="suggestionText"
-            rows="3"
-            placeholder="How could this establishment improve?"
-            style="width: 100%; padding: 0.5rem; margin-top: 0.5rem; box-sizing: border-box;"
-          ></textarea>
-          <button (click)="submitSuggestion()" style="margin-top: 0.5rem; padding: 0.5rem 1rem; cursor: pointer;">
-            Submit Suggestion
-          </button>
-
-          <h3>Existing Suggestions</h3>
-          @if (suggestions().length === 0) {
-            <p style="color: #666;">No suggestions yet. Be the first to leave one!</p>
-          } @else {
-            <ul>
-              @for (item of suggestions(); track item.id) {
-                <li>{{ item.content }}</li>
-              }
-            </ul>
-          }
+        <!-- Map renders ONLY store.mapMarkers() (places with isActive === true) -->
+        <div class="map-panel" data-testid="austin-map">
+          <p class="map-caption">
+            Showing {{ store.mapMarkers().length }} active Austin pin(s) on map
+          </p>
+          <div class="pin-list">
+            @for (pin of store.mapMarkers(); track pin.googlePlaceId) {
+              <button
+                type="button"
+                class="pin-chip"
+                (click)="selectActiveRestaurant(pin)">
+                {{ pin.name }}
+              </button>
+            }
+          </div>
         </div>
+      </section>
+
+      <!-- Selected Place Detail Card -->
+      @if (store.selectedPlace(); as place) {
+        <section class="place-card">
+          <div class="place-header">
+            <div>
+              <h2>{{ place.name }}</h2>
+              <p class="address">{{ place.address }}</p>
+            </div>
+            <span class="status-badge" [class.is-on]="place.isActive">
+              {{ place.isActive ? 'Accepting Suggestions' : "Isn't accepting suggestions" }}
+            </span>
+          </div>
+
+          <!-- Admin Mode Toggle -->
+          @if (store.mode() === 'admin') {
+            <div class="admin-actions">
+              <button
+                type="button"
+                (click)="store.setPlaceActiveStatus(place, !place.isActive)">
+                {{ place.isActive ? 'Turn Off Suggestions' : 'Turn On Suggestions' }}
+              </button>
+            </div>
+          }
+
+          <!-- Regular Mode: Active vs. Not Accepting -->
+          @if (store.mode() === 'regular') {
+            @if (place.isActive) {
+              @if (place.businessNote) {
+                <blockquote class="business-note">
+                  <strong>Notes from the business:</strong> {{ place.businessNote }}
+                </blockquote>
+              }
+
+              <form class="suggestion-form" (ngSubmit)="onSubmitSuggestion(place.googlePlaceId)">
+                <label for="suggestionInput">Share a suggestion</label>
+                <textarea
+                  id="suggestionInput"
+                  name="suggestionContent"
+                  rows="3"
+                  [(ngModel)]="newSuggestionText"
+                  placeholder="What would make your next visit even better?"
+                  required></textarea>
+                <button type="submit">Submit Suggestion</button>
+              </form>
+
+              <div class="suggestions-feed">
+                <h3>Recent Suggestions ({{ store.suggestions().length }})</h3>
+                @for (item of store.suggestions(); track item.id) {
+                  <article class="suggestion-item">
+                    <p>{{ item.content }}</p>
+                    <small>{{ item.createdAt }}</small>
+                  </article>
+                } @empty {
+                  <p>No suggestions yet—be the first to share one.</p>
+                }
+              </div>
+            } @else {
+              <p class="inactive-notice">
+                This spot isn't accepting suggestions right now. Switch to <strong>Admin Mode</strong>
+                to turn suggestions on if you want it active on the map.
+              </p>
+            }
+          }
+        </section>
       }
-    </div>
+
+      <!-- Austin Directory Below the Map (Only Active Places) -->
+      <section class="austin-directory">
+        <h2>Active in Austin, TX ({{ store.austinDirectory().length }})</h2>
+        @for (spot of store.austinDirectory(); track spot.googlePlaceId) {
+          <div class="directory-card" (click)="selectActiveRestaurant(spot)">
+            <div class="directory-top">
+              <strong>{{ spot.name }}</strong>
+              <span>{{ spot.suggestionCount }} suggestion(s)</span>
+            </div>
+            @if (spot.address) {
+              <p class="address">{{ spot.address }}</p>
+            }
+            @if (spot.businessNote) {
+              <p class="note-preview"><strong>Note:</strong> {{ spot.businessNote }}</p>
+            }
+          </div>
+        } @empty {
+          <p>No active Austin places yet. Switch to <strong>Admin Mode</strong> to turn a few on.</p>
+        }
+      </section>
+    }
+
+    <!-- OWNER MODE: Pick a restaurant, edit "Notes from the business", read all suggestions -->
+    @if (store.mode() === 'owner') {
+      <section class="owner-console">
+        <h2>Owner Mode</h2>
+        <label for="ownerPlaceSelect">Select your restaurant</label>
+        <select
+          id="ownerPlaceSelect"
+          [ngModel]="selectedOwnerPlaceId()"
+          (ngModelChange)="onOwnerSelectPlace($event)">
+          <option [ngValue]="null">Choose an active restaurant...</option>
+          @for (spot of store.activeRestaurants(); track spot.googlePlaceId) {
+            <option [ngValue]="spot.googlePlaceId">{{ spot.name }}</option>
+          }
+        </select>
+
+        @if (store.selectedPlace(); as ownerPlace) {
+          @if (ownerPlace.id !== null) {
+            <div class="owner-note-box">
+              <label for="businessNoteInput">Notes from the business (prompt for guests)</label>
+              <textarea
+                id="businessNoteInput"
+                rows="3"
+                [(ngModel)]="draftBusinessNote"
+                placeholder="e.g., Let us know how patio seating, parking, or service speed was today."></textarea>
+              <button type="button" (click)="onSaveNote(ownerPlace.id)">
+                Save Business Note
+              </button>
+            </div>
+          }
+
+          <div class="owner-suggestions-list">
+            <h3>All Suggestions for {{ ownerPlace.name }} ({{ store.suggestions().length }})</h3>
+            @for (item of store.suggestions(); track item.id) {
+              <article class="suggestion-item">
+                <p>{{ item.content }}</p>
+                <small>{{ item.createdAt }}</small>
+              </article>
+            } @empty {
+              <p>No suggestions received for this location yet.</p>
+            }
+          </div>
+        }
+      </section>
+    }
   `
 })
-export class App implements AfterViewInit {
-  @ViewChild('autocompleteContainer') autocompleteContainer!: ElementRef<HTMLDivElement>;
+export class AppComponent implements OnInit {
+  readonly store = inject(SuggestionBoxStore);
+  readonly selectedOwnerPlaceId = signal<string | null>(null);
 
-  private http = inject(HttpClient);
-  private ngZone = inject(NgZone);
-  private apiUrl = environment.apiUrl;
+  newSuggestionText = '';
+  draftBusinessNote = '';
 
-  isMapReady = signal(false);
-  center = signal<google.maps.LatLngLiteral>({ lat: 30.2672, lng: -97.7431 });
-  selectedPlace = signal<SelectedPlace | null>(null);
-  suggestions = signal<SuggestionItem[]>([]);
-  suggestionText = '';
-
-  ngAfterViewInit(): void {
-    this.initGoogleMapsWhenReady();
+  ngOnInit(): void {
+    void this.store.loadActiveAustinRestaurants();
   }
 
-  private async initGoogleMapsWhenReady(attempts = 0): Promise<void> {
-    if (typeof google !== 'undefined' && google.maps?.importLibrary) {
-      this.isMapReady.set(true);
-
-      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places') as google.maps.PlacesLibrary;
-
-      const autocomplete = new PlaceAutocompleteElement({
-        includedPrimaryTypes: ['restaurant']
-      });
-      autocomplete.style.width = '100%';
-
-      this.autocompleteContainer.nativeElement.innerHTML = '';
-      this.autocompleteContainer.nativeElement.appendChild(autocomplete);
-
-      autocomplete.addEventListener('gmp-select', async (event: any) => {
-        const place = event.placePrediction.toPlace();
-        await place.fetchFields({
-          fields: ['id', 'displayName', 'formattedAddress', 'location']
-        });
-
-        this.ngZone.run(() => {
-          if (!place.id || !place.location) return;
-
-          this.center.set({
-            lat: place.location.lat(),
-            lng: place.location.lng()
-          });
-
-          this.selectedPlace.set({
-            placeId: place.id,
-            name: place.displayName ?? 'Unknown Restaurant',
-            address: place.formattedAddress ?? ''
-          });
-
-          this.loadSuggestions(place.id);
-        });
-      });
-
-      return;
-    }
-
-    if (attempts < 50) {
-      setTimeout(() => this.initGoogleMapsWhenReady(attempts + 1), 100);
-    }
-  }
-
-  loadSuggestions(placeId: string): void {
-    this.http.get<SuggestionItem[]>(`${this.apiUrl}/${placeId}`)
-      .subscribe(data => this.suggestions.set(data));
-  }
-
-  submitSuggestion(): void {
-    const place = this.selectedPlace();
-    if (!place || !this.suggestionText.trim()) return;
-
-    const payload = {
-      googlePlaceId: place.placeId,
-      restaurantName: place.name,
-      address: place.address,
-      content: this.suggestionText
-    };
-
-    this.http.post(this.apiUrl, payload).subscribe(() => {
-      this.suggestionText = '';
-      this.loadSuggestions(place.placeId);
+  async selectActiveRestaurant(spot: {
+    googlePlaceId: string;
+    name: string;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  }): Promise<void> {
+    await this.store.inspectGooglePlace({
+      googlePlaceId: spot.googlePlaceId,
+      name: spot.name,
+      address: spot.address ?? '',
+      latitude: spot.latitude,
+      longitude: spot.longitude
     });
+    this.draftBusinessNote = this.store.selectedPlace()?.businessNote ?? '';
+  }
+
+  // Call this from your PlaceAutocompleteElement 'gmp-select' listener
+  async onPlaceSelectedFromSearch(place: {
+    googlePlaceId: string;
+    name: string;
+    address: string;
+    latitude: number | null;
+    longitude: number | null;
+  }): Promise<void> {
+    await this.store.inspectGooglePlace(place);
+    this.draftBusinessNote = this.store.selectedPlace()?.businessNote ?? '';
+  }
+
+  async onOwnerSelectPlace(googlePlaceId: string | null): Promise<void> {
+    this.selectedOwnerPlaceId.set(googlePlaceId);
+    if (!googlePlaceId) return;
+
+    const match = this.store.activeRestaurants().find((r) => r.googlePlaceId === googlePlaceId);
+    await this.store.inspectGooglePlace({
+      googlePlaceId,
+      name: match?.name ?? '',
+      address: match?.address ?? '',
+      latitude: match?.latitude ?? null,
+      longitude: match?.longitude ?? null
+    });
+    this.draftBusinessNote = this.store.selectedPlace()?.businessNote ?? '';
+  }
+
+  async onSaveNote(restaurantId: number): Promise<void> {
+    await this.store.saveBusinessNote(restaurantId, this.draftBusinessNote);
+  }
+
+  async onSubmitSuggestion(googlePlaceId: string): Promise<void> {
+    const trimmed = this.newSuggestionText.trim();
+    if (!trimmed) return;
+    const ok = await this.store.submitSuggestion(googlePlaceId, trimmed);
+    if (ok) {
+      this.newSuggestionText = '';
+    }
   }
 }
