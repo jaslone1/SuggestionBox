@@ -41,6 +41,8 @@ export interface SuggestionItem {
 export class SuggestionBoxStore {
   private readonly http = inject(HttpClient);
   private readonly apiBase = environment.apiUrl; // e.g. https://suggestionbox-bwwb.onrender.com/api
+  private modeBannerTimer?: ReturnType<typeof setTimeout>;
+  private statusTimer?: ReturnType<typeof setTimeout>;
 
   readonly mode = signal<AppMode>('regular');
   readonly activeRestaurants = signal<ActiveRestaurant[]>([]);
@@ -48,6 +50,9 @@ export class SuggestionBoxStore {
   readonly suggestions = signal<SuggestionItem[]>([]);
   readonly loadingActive = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly modeBanner = signal<string | null>(null);
+  readonly statusMessage = signal<string | null>(null);
+  readonly busyAction = signal(false);
 
   // Map markers only render active Austin restaurants
   readonly mapMarkers = computed(() =>
@@ -67,6 +72,23 @@ export class SuggestionBoxStore {
     this.mode.set(nextMode);
     this.errorMessage.set(null);
   }
+
+  const labels: Record<AppMode, string> = {
+    regular: 'Regular Mode — Browse & suggest',
+    admin: 'Admin Mode — Toggle active spots',
+    owner: 'Owner Mode — Business notes & feedback'
+  };
+
+  this.modeBanner.set(labels[nextMode]);
+  if (this.modeBannerTimer) clearTimeout(this.modeBannerTimer);
+  this.modeBannerTimer = setTimeout(() => this.modeBanner.set(null), 1500);
+}
+
+private flashStatus(message: string): void {
+  this.statusMessage.set(message);
+  if (this.statusTimer) clearTimeout(this.statusTimer);
+this.statusTimer = setTimeout(() => this.statusMessage.set(null), 2500);
+}
 
   async loadActiveAustinRestaurants(): Promise<void> {
     this.loadingActive.set(true);
