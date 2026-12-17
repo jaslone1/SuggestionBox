@@ -71,24 +71,23 @@ export class SuggestionBoxStore {
   setMode(nextMode: AppMode): void {
     this.mode.set(nextMode);
     this.errorMessage.set(null);
+
+    const labels: Record<AppMode, string> = {
+      regular: 'Regular Mode — Browse & suggest',
+      admin: 'Admin Mode — Toggle active spots',
+      owner: 'Owner Mode — Business notes & feedback'
+    };
+
+    this.modeBanner.set(labels[nextMode]);
+    if (this.modeBannerTimer) clearTimeout(this.modeBannerTimer);
+    this.modeBannerTimer = setTimeout(() => this.modeBanner.set(null), 1500);
   }
 
-  const labels: Record<AppMode, string> = {
-    regular: 'Regular Mode — Browse & suggest',
-    admin: 'Admin Mode — Toggle active spots',
-    owner: 'Owner Mode — Business notes & feedback'
-  };
-
-  this.modeBanner.set(labels[nextMode]);
-  if (this.modeBannerTimer) clearTimeout(this.modeBannerTimer);
-  this.modeBannerTimer = setTimeout(() => this.modeBanner.set(null), 1500);
-}
-
-private flashStatus(message: string): void {
-  this.statusMessage.set(message);
-  if (this.statusTimer) clearTimeout(this.statusTimer);
-this.statusTimer = setTimeout(() => this.statusMessage.set(null), 2500);
-}
+  private flashStatus(message: string): void {
+    this.statusMessage.set(message);
+    if (this.statusTimer) clearTimeout(this.statusTimer);
+    this.statusTimer = setTimeout(() => this.statusMessage.set(null), 2500);
+  }
 
   async loadActiveAustinRestaurants(): Promise<void> {
     this.loadingActive.set(true);

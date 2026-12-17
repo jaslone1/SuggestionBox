@@ -37,6 +37,23 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
       <p class="error-banner">{{ err }}</p>
     }
 
+    @if (store.modeBanner(); as banner) {
+      <div class="mode-toast" role="status" aria-live="polite">
+        {{ banner }}
+      </div>
+    }
+
+    @if (store.loadingActive() || store.busyAction()) {
+      <div class="loading-bar" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>{{ store.loadingActive() ? 'Loading Austin restaurants...' : 'Saving changes...' }}</span>
+      </div>
+    }
+
+    @if (store.statusMessage(); as okMsg) {
+      <p class="status-banner" role="status" aria-live="polite">{{ okMsg }}</p>
+    }
+
     <!-- REGULAR & ADMIN MODES: Map + Search + Selected Place + Austin Directory -->
     @if (store.mode() === 'regular' || store.mode() === 'admin') {
       <section class="search-and-map">
@@ -80,9 +97,17 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
               <h2>{{ place.name }}</h2>
               <p class="address">{{ place.address }}</p>
             </div>
-            <span class="status-badge" [class.is-on]="place.isActive">
-              {{ place.isActive ? 'Accepting Suggestions' : "Isn't accepting suggestions" }}
-            </span>
+            <div class="place-header-actions">
+    <span class="status-badge" [class.is-on]="place.isActive">
+      {{ place.isActive ? 'Accepting Suggestions' : "Isn't accepting suggestions" }}
+    </span>
+              <button
+                type="button"
+                class="clear-btn"
+                (click)="store.selectedPlace.set(null)">
+                Clear Selection
+              </button>
+            </div>
           </div>
 
           <!-- Admin Mode Toggle -->
