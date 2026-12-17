@@ -1,11 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, NgZone, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { GoogleMap, MapMarker } from '@angular/google-maps';
 import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion-box.store';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, GoogleMap, MapMarker],
   template: `
     <header class="top-bar">
       <h1>Austin Suggestion Box</h1>
@@ -13,19 +14,19 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
         <button
           type="button"
           [class.active]="store.mode() === 'regular'"
-          (click)="store.setMode('regular')">
+          (click)="onSelectMode('regular')">
           Regular Mode
         </button>
         <button
           type="button"
           [class.active]="store.mode() === 'admin'"
-          (click)="store.setMode('admin')">
+          (click)="onSelectMode('admin')">
           Admin Mode
         </button>
         <button
           type="button"
           [class.active]="store.mode() === 'owner'"
-          (click)="store.setMode('owner')">
+          (click)="onSelectMode('owner')">
           Owner Mode
         </button>
       </nav>
@@ -38,11 +39,22 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
     <!-- REGULAR & ADMIN MODES: Map + Search + Selected Place + Austin Directory -->
     @if (store.mode() === 'regular' || store.mode() === 'admin') {
       <section class="search-and-map">
-        <!-- Mount your PlaceAutocompleteElement container here and call onPlaceSelected(...) -->
-        <div #autocompleteHost></div>
+        <div #autocompleteHost style="width: 100%; margin-bottom: 1rem;"></div>
 
         <!-- Map renders ONLY store.mapMarkers() (places with isActive === true) -->
         <div class="map-panel" data-testid="austin-map">
+          @if (isMapReady()) {
+            <google-map height="350px" width="100%" [center]="mapCenter()" [zoom]="13">
+              @for (pin of store.mapMarkers(); track pin.googlePlaceId) {
+                <map-marker
+                  [position]="{ lat: pin.latitude!, lng: pin.longitude! }"
+                  [title]="pin.name"
+                  (mapClick)="selectActiveRestaurant(pin)">
+                </map-marker>
+              }
+            </google-map>
+          }
+
           <p class="map-caption">
             Showing {{ store.mapMarkers().length }} active Austin pin(s) on map
           </p>
@@ -193,8 +205,14 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
     }
   `
 })
-export class AppComponent implements OnInit {
+export class App implements OnInit, AfterViewInit {
+  @ViewChild('autocompleteHost') autocompleteHost?: ElementRef<HTMLDivElement>;
+
   readonly store = inject(SuggestionBoxStore);
+  private readonly ngZone = inject(NgZone);
+
+  readonly isMapReady = signal(false);
+  readonly mapCenter = signal<google.maps.LatLngLiteral>({ lat: 30.2672, lng: -97.7431 });
   readonly selectedOwnerPlaceId = signal<string | null>(null);
 
   newSuggestionText = '';
@@ -204,6 +222,69 @@ export class AppComponent implements OnInit {
     void this.store.loadActiveAustinRestaurants();
   }
 
+  ngAfterViewInit(): void {
+    void this.initGoogleMapsWhenReady();
+  }
+
+  onSelectMode(nextMode: 'regular' | 'admin' | 'owner'): void {
+    this.store.setMode(nextMode);
+    if (nextMode === 'regular' || nextMode === 'admin') {
+      setTimeout(() => void this.initGoogleMapsWhenReady(), 0);
+    }
+  }
+
+  private async initGoogleMapsWhenReady(attempts = 0): Promise<void> {
+    if (!this.autocompleteHost?.nativeElement) {
+      if (attempts < 50) {
+        setTimeout(() => void this.initGoogleMapsWhenReady(attempts + 1), 100);
+      }
+      return;
+    }
+
+    if (typeof google !== 'undefined' && google.maps?.importLibrary) {
+      this.isMapReady.set(true);
+
+      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places') as google.maps.PlacesLibrary;
+      const autocomplete = new PlaceAutocompleteElement({
+        includedPrimaryTypes: ['restaurant']
+      });
+      autocomplete.style.width = '100%';
+
+      this.autocompleteHost.nativeElement.innerHTML = '';
+      this.autocompleteHost.nativeElement.appendChild(autocomplete);
+
+      autocomplete.addEventListener('gmp-select', async (event: any) => {
+        const place = event.placePrediction.toPlace();
+        await place.fetchFields({
+          fields: ['id', 'displayName', 'formattedAddress', 'location']
+        });
+
+        this.ngZone.run(() => {
+          if (!place.id) return;
+          const lat = place.location ? place.location.lat() : null;
+          const lng = place.location ? place.location.lng() : null;
+          if (lat != null && lng != null) {
+            this.mapCenter.set({ lat, lng });
+          }
+
+          void this.onPlaceSelectedFromSearch({
+            googlePlaceId: place.id,
+            name: place.displayName ?? 'Unknown Restaurant',
+            address: place.formattedAddress ?? '',
+            latitude: lat,
+            longitude: lng
+          });
+        });
+      });
+
+      return;
+    }
+
+    if (attempts < 50) {
+      setTimeout(() => void this.initGoogleMapsWhenReady(attempts + 1), 100);
+    }
+  }
+
   async selectActiveRestaurant(spot: {
     googlePlaceId: string;
     name: string;
@@ -211,6 +292,9 @@ export class AppComponent implements OnInit {
     latitude: number | null;
     longitude: number | null;
   }): Promise<void> {
+    if (spot.latitude != null && spot.longitude != null) {
+      this.mapCenter.set({ lat: spot.latitude, lng: spot.longitude });
+    }
     await this.store.inspectGooglePlace({
       googlePlaceId: spot.googlePlaceId,
       name: spot.name,
@@ -221,7 +305,6 @@ export class AppComponent implements OnInit {
     this.draftBusinessNote = this.store.selectedPlace()?.businessNote ?? '';
   }
 
-  // Call this from your PlaceAutocompleteElement 'gmp-select' listener
   async onPlaceSelectedFromSearch(place: {
     googlePlaceId: string;
     name: string;
