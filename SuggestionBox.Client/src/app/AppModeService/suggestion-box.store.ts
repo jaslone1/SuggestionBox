@@ -198,10 +198,22 @@ export class SuggestionBoxStore {
 
   async submitSuggestion(googlePlaceId: string, content: string): Promise<boolean> {
     this.errorMessage.set(null);
+    const current = this.selectedPlace();
+    const restaurantName =
+      current && current.googlePlaceId === googlePlaceId && current.name
+        ? current.name
+        : googlePlaceId;
+    const address =
+      current && current.googlePlaceId === googlePlaceId
+        ? current.address ?? ''
+        : '';
+
     try {
       await firstValueFrom(
         this.http.post<SuggestionItem>(`${this.apiBase}/suggestions`, {
           googlePlaceId,
+          restaurantName,
+          address,
           content
         })
       );
