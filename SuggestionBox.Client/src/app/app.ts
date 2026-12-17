@@ -7,6 +7,7 @@ import { PlaceInspection, SuggestionBoxStore } from './AppModeService/suggestion
   selector: 'app-root',
   standalone: true,
   imports: [FormsModule, GoogleMap, MapMarker],
+  styleUrl: './app.css',
   template: `
     <header class="top-bar">
       <h1>Austin Suggestion Box</h1>
